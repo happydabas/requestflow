@@ -1,6 +1,6 @@
-# Request Management System
+# RequestFlow
 
-Phase 2 adds the request API. The temporary homepage still lists demo users and statuses.
+Choose a demo user to create drafts, submit requests or review submissions. Switch users from the bottom of the sidebar. Search and status filters apply to the active user’s visible requests.
 
 ## Local setup
 
@@ -18,7 +18,7 @@ Use `npm start` after building to serve the production build locally.
 
 ## Design
 
-The homepage and TypeScript model share one list of request statuses.
+The workspace and TypeScript model share one list of request statuses.
 The server-only store is an empty Map keyed by request ID. It survives development
 module reloads within the same process. Data is lost on restart and is local to
 each server process.

@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import "./globals.css";
 
-export const metadata = { title: "Request Management System" };
+export const metadata = { title: "RequestFlow" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body className="bg-slate-50 text-slate-900">{children}</body>
+      <body>{children}</body>
     </html>
   );
 }

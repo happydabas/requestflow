@@ -1,30 +1,89 @@
+"use client";
+import { useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { client } from "@/lib/client";
 import { demoUsers } from "@/lib/demo-users";
-import { requestStatuses } from "@/types/models";
+import type { User } from "@/types/models";
+import { Avatar, Brand, names, Retry, Skeleton } from "@/components/common";
+import Workspace from "@/components/workspace";
+import type { ApiError } from "@/lib/api-error";
 
 export default function Home() {
+  const [user, setUser] = useState<User>();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    client
+      .session()
+      .then((u) => {
+        if (active) setUser(u);
+      })
+      .catch((e: ApiError) => {
+        if (active && e.status !== 401) setError(e.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
+  async function select(id: string) {
+    setUser(undefined);
+    setLoading(true);
+    setError("");
+    try {
+      setUser(await client.select(id));
+    } catch (e) {
+      setError((e as ApiError).message);
+    } finally {
+      setLoading(false);
+    }
+  }
+  function retry() {
+    setError("");
+    setLoading(true);
+    setAttempt((n) => n + 1);
+  }
+  if (user)
+    return (
+      <Workspace
+        key={user.id}
+        user={user}
+        select={select}
+        expire={() => {
+          setUser(undefined);
+          setError("Your demo session has expired. Select a user to continue.");
+        }}
+      />
+    );
   return (
-    <main className="mx-auto max-w-2xl space-y-8 px-6 py-16">
-      <h1 className="text-3xl font-bold tracking-tight">Request Management System</h1>
+    <main className="welcome">
       <section>
-        <h2 className="mb-3 text-lg font-semibold">Demo users</h2>
-        <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
-          {demoUsers.map(({ id, role }) => (
-            <li key={id} className="flex justify-between px-5 py-3">
-              <code>{id}</code>
-              <span className="text-slate-600">{role}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section>
-        <h2 className="mb-3 text-lg font-semibold">Request statuses</h2>
-        <ul className="flex flex-wrap gap-2">
-          {requestStatuses.map((status) => (
-            <li key={status} className="rounded-full bg-indigo-100 px-3 py-1 text-sm text-indigo-900">
-              {status}
-            </li>
-          ))}
-        </ul>
+        <Brand />
+        {loading ? (
+          <Skeleton />
+        ) : (
+          <>
+            <h1>Choose a demo user</h1>
+            <p>Select a profile to explore the request workflow.</p>
+            {error && <Retry message={error} retry={retry} />}
+            <div className="choices">
+              {demoUsers.map((u) => (
+                <button key={u.id} onClick={() => select(u.id)}>
+                  <Avatar id={u.id} />
+                  <span>
+                    {names[u.id]}
+                    <small>{u.role}</small>
+                  </span>
+                  <ChevronRight />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </section>
     </main>
   );

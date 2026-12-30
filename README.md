@@ -1,6 +1,6 @@
 # Request Management System
 
-Phase 1 provides a read-only homepage listing demo users and request statuses.
+Phase 2 adds the request API. The temporary homepage still lists demo users and statuses.
 
 ## Local setup
 
@@ -23,9 +23,32 @@ The server-only store is an empty Map keyed by request ID. It survives developme
 module reloads within the same process. Data is lost on restart and is local to
 each server process.
 
-## Workflow assumptions for future phases
+## Demo sessions
 
-These rules are documented only. Phase 1 has no API, authentication, or validation.
+POST JSON such as `{"userId":"creator-1"}` to `/api/session` to select or switch users.
+Valid IDs are `creator-1`, `creator-2` and `reviewer-1`. GET `/api/session` returns
+the active user. The server looks up the role from the predefined list on each request.
+The HTTP-only, SameSite=Strict session cookie holds a demo ID. Anyone can select
+any demo user, so this is demo identity selection, not production authentication.
+
+## Request API
+
+All request endpoints require the demo cookie. GET `/api/requests` lists visible
+records. GET `/api/requests/{id}` returns one. Creators see only their own requests.
+Reviewers see only Submitted, Approved and Rejected records.
+
+POST to the collection with `title` and `description`. PATCH the individual record
+with either or both fields. Strings are trimmed and must be nonempty. Additional
+fields are rejected. DELETE the individual record to remove a draft.
+Use PATCH on `/api/requests/{id}/{action}` for `submit`, `cancel`, `approve` or
+`reject`. Actions and deletion take no body or an empty JSON object.
+
+Success returns `{ "success": true, "data": ... }` except for deletion (204).
+Errors return `success: false` and an `error` object with a code, message and
+optional field errors. Missing or invalid sessions return 401, permission failures
+403, missing records 404, invalid input 400 and workflow conflicts 409.
+
+## Workflow rules
 
 - A Creator creates a Draft with a required title and description. The creator's user ID goes in `createdBy`.
 - Only the owning Creator can edit, delete, or submit a Draft. Submission changes its status to Submitted.

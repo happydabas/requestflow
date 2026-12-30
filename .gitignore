@@ -1,0 +1,11 @@
+/Full_Stack_Assignment_PRD.pdf
+/node_modules/
+/.next/
+/out/
+/coverage/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+*.log
+.DS_Store
+.vercel/

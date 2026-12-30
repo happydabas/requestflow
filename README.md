@@ -1,57 +1,109 @@
 # RequestFlow
 
-Choose a demo user to create drafts, submit requests or review submissions. Switch users from the bottom of the sidebar. Search and status filters apply to the active user’s visible requests.
+RequestFlow lets creators draft and submit requests and lets a reviewer approve or reject them. Each workspace supports search, status filters and a details drawer. The server decides which records a user can see and which actions they can take.
 
-## Local setup
+## Run locally
 
-Use Node.js 22 or newer and npm. From the project root, run
+Use Node.js 24 LTS and npm. The installed Next.js version requires Node.js 20.9 or later. No database, credentials or application environment variables are required.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open http://localhost:3000. No database or environment variables are required.
+Open [localhost:3000](http://localhost:3000). Choose Aarav, create a draft and submit it. Switch to Rohan from the sidebar to review it, then switch back to see the decision.
 
-Run `npm run lint`, `npm run typecheck`, and `npm run build` to verify the project.
-Use `npm start` after building to serve the production build locally.
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the development server |
+| `npm run lint` | Run ESLint |
+| `npm run typecheck` | Check strict TypeScript types |
+| `npm test` | Build the app and run the HTTP integration tests |
+| `npm run build` | Create a production build |
+| `npm start` | Serve the production build on `PORT` (default 3000) |
 
-## Design
+## Demo users
 
-The workspace and TypeScript model share one list of request statuses.
-The server-only store is an empty Map keyed by request ID. It survives development
-module reloads within the same process. Data is lost on restart and is local to
-each server process.
+| Name | ID | Role |
+| --- | --- | --- |
+| Aarav Sharma | `creator-1` | Creator |
+| Meera Kapoor | `creator-2` | Creator |
+| Rohan Mehta | `reviewer-1` | Reviewer |
 
-## Demo sessions
+Anyone can choose any demo profile. The HTTP-only, SameSite=Strict cookie holds a demo ID, and the server resolves its role on each request. Production cookies use Secure. Use HTTPS when hosting. This demo provides no proof of identity. Use separate browser profiles for simultaneous users because tabs share cookies. Avoid entering private data.
 
-POST JSON such as `{"userId":"creator-1"}` to `/api/session` to select or switch users.
-Valid IDs are `creator-1`, `creator-2` and `reviewer-1`. GET `/api/session` returns
-the active user. The server looks up the role from the predefined list on each request.
-The HTTP-only, SameSite=Strict session cookie holds a demo ID. Anyone can select
-any demo user, so this is demo identity selection, not production authentication.
+## Permissions and workflow
 
-## Request API
+| Operation | Creator | Reviewer |
+| --- | --- | --- |
+| View | Own requests in all states | All Submitted, Approved and Rejected requests |
+| Create | Starts as Draft | No |
+| Edit, delete or submit | Own Draft only | No |
+| Cancel | Own Draft or Submitted request | No |
+| Approve or reject | No | Submitted requests only |
 
-All request endpoints require the demo cookie. GET `/api/requests` lists visible
-records. GET `/api/requests/{id}` returns one. Creators see only their own requests.
-Reviewers see only Submitted, Approved and Rejected records.
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> Submitted : Creator submits
+    Draft --> Cancelled : Creator cancels
+    Submitted --> Cancelled : Creator cancels
+    Submitted --> Approved : Reviewer approves
+    Submitted --> Rejected : Reviewer rejects
+    Approved --> [*]
+    Rejected --> [*]
+    Cancelled --> [*]
+```
 
-POST to the collection with `title` and `description`. PATCH the individual record
-with either or both fields. Strings are trimmed and must be nonempty. Additional
-fields are rejected. DELETE the individual record to remove a draft.
-Use PATCH on `/api/requests/{id}/{action}` for `submit`, `cancel`, `approve` or
-`reject`. Actions and deletion take no body or an empty JSON object.
+Approved, Rejected and Cancelled are final. Deleting a draft removes the record. Cancelling keeps a record visible to its creator. The service checks role, ownership and current status in `transitionRequest` against one transition table. The check and update run synchronously in one process, so two competing decisions cannot both succeed there.
 
-Success returns `{ "success": true, "data": ... }` except for deletion (204).
-Errors return `success: false` and an `error` object with a code, message and
-optional field errors. Missing or invalid sessions return 401, permission failures
-403, missing records 404, invalid input 400 and workflow conflicts 409.
+## HTTP API
 
-## Workflow rules
+All paths below start with `/api`. Select a session before accessing requests.
 
-- A Creator creates a Draft with a required title and description. The creator's user ID goes in `createdBy`.
-- Only the owning Creator can edit, delete, or submit a Draft. Submission changes its status to Submitted.
-- Only the owning Creator can cancel a Draft or Submitted request. Cancellation sets the status to Cancelled.
-- A Reviewer can approve or reject only Submitted requests, setting the status to Approved or Rejected.
-- Approved, Rejected, and Cancelled are terminal states. No further transitions are allowed.
+| Method | Path | Input or result | Success |
+| --- | --- | --- | --- |
+| POST | `/session` | Select a profile with `{"userId":"creator-1"}` | 200 |
+| GET | `/session` | Active user and role | 200 |
+| GET | `/requests` | Visible requests | 200 |
+| POST | `/requests` | Create with `title` and `description` | 201 |
+| GET | `/requests/{id}` | Request details | 200 |
+| PATCH | `/requests/{id}` | Update either or both text fields | 200 |
+| DELETE | `/requests/{id}` | Remove a draft | 204 |
+| PATCH | `/requests/{id}/submit` | Submit for review | 200 |
+| PATCH | `/requests/{id}/cancel` | Cancel the request | 200 |
+| PATCH | `/requests/{id}/approve` | Approve the request | 200 |
+| PATCH | `/requests/{id}/reject` | Reject the request | 200 |
+
+Strict Zod schemas trim strings, reject blank text and unexpected fields, and require at least one field for edits. The server assigns a UUID, owner and initial status. Send no body or `{}` for deletion and workflow actions.
+
+Success responses contain `success: true` and `data`, except for the empty 204 response. Errors contain `success: false` and an `error` object with `code`, `message` and optional field errors. Invalid JSON or input returns 400, missing or invalid sessions 401, denied access 403, missing records 404, and workflow conflicts 409. Unexpected failures return a generic 500 response.
+
+## Architecture
+
+Next.js App Router keeps the React workspace and HTTP handlers in one application. Strict TypeScript shares record types across layers. Zod checks untrusted JSON at runtime. Tailwind CSS, shared styles and Lucide icons keep the interface consistent. The browser uses native fetch with relative URLs.
+
+```text
+src/
+  app/              Page, layout and global styles
+    api/            Thin session and request route handlers
+  components/       Workspace, navigation, request views and dialogs
+  lib/              HTTP helpers, client, sessions and server-only store
+  services/         Visibility, ownership and workflow decisions
+  types/            User, request and status models
+  validations/      Zod schemas
+tests/
+  api.test.mjs      HTTP integration tests
+```
+
+## Testing
+
+Run `npm test` after `npm ci`. Node’s built-in test runner starts a local server on an available loopback port using the production build and closes it after the suite. Tests use real session cookies and API routes. Each case creates its own records and checks only those IDs. The suite covers validation, authorization, visibility, draft management, workflow conflicts and competing review decisions. No separately running service is needed.
+
+## Deployment and limitations
+
+Use one Node.js web service and one process. Build with `npm ci && npm run build` and start with `npm start`. The server-only Map is shared by route modules within the process. It avoids external infrastructure, but restarts, redeployments and host recycling erase all requests. Multiple instances would have separate data.
+
+The workspace refreshes after actions and fetches current details on open. Other sessions do not receive real-time updates. Reload to see changes made elsewhere.
+
+For production use, replace demo selection with verified identities, use durable storage with transactional status checks, and add audit records and cross-session updates.

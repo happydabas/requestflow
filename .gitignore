@@ -9,3 +9,13 @@ next-env.d.ts
 *.log
 .DS_Store
 .vercel/
+Thumbs.db
+/test-results/
+/playwright-report/
+/tmp/
+*.tmp
+*.pem
+*.key
+*.p12
+.npmrc
+.aws/

@@ -22,6 +22,7 @@ export async function selectUser(id: string) {
   }
   (await cookies()).set(cookieName, user.id, {
     httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
     sameSite: "strict",
     path: "/",
   });

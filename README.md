@@ -1,5 +1,9 @@
 # RequestFlow
 
+[Open the live demo](https://requestflow-zl3s.onrender.com) · [Watch the 42-second walkthrough](https://requestflow-zl3s.onrender.com/RequestFlow-demo.mp4)
+
+The free service may take a minute to wake up. Use sample data only. All visitors share the same demo accounts, and requests reset when the server restarts.
+
 RequestFlow lets creators draft and submit requests and lets a reviewer approve or reject them. Each workspace supports search, status filters and a details drawer. The server decides which records a user can see and which actions they can take.
 
 ## Run locally
